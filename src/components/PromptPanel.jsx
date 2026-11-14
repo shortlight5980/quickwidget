@@ -45,11 +45,6 @@ function PromptPanel({ onGenerate, isLoading, onCancel }) {
 
   return (
     <div className="prompt-panel">
-      <div className="panel-heading">
-        <div className="eyebrow"><Sparkles size={14} /> CREATE SOMETHING</div>
-        <h1>从一个想法开始<span>.</span></h1>
-        <p>描述你想要的组件，让想法快速成形。</p>
-      </div>
       <div className="template-section">
         <div className="section-label"><span>试试这些灵感</span><span>EXPLORE</span></div>
         <div className="template-grid">

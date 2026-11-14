@@ -20,7 +20,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #6c9d83; outli
 .brand { gap: 11px; min-width: 0; }
 .brand-mark { width: 32px; height: 32px; display: grid; place-items: center; color: #fff; background: #254b3a; border-radius: 8px; }
 .brand-name { font-size: 17px; font-weight: 760; color: #233a2e; }
-.brand-dot, .panel-heading h1 span { color: #91b88c; }
+.brand-dot { color: #91b88c; }
 .brand-divider { height: 18px; width: 1px; background: #e3e8e3; margin: 0 5px; }
 .brand-caption { font-size: 12px; color: #89958d; white-space: nowrap; }
 .header-right { gap: 17px; }
@@ -31,11 +31,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #6c9d83; outli
 .workspace { display: grid; grid-template-columns: 370px minmax(0, 1fr); min-height: 0; flex: 1; }
 .prompt-column { min-height: 0; background: #fff; border-right: 1px solid #e6eae5; }
 .prompt-panel { height: 100%; display: flex; flex-direction: column; min-height: 0; }
-.panel-heading { padding: 35px 27px 27px; }
-.eyebrow { display: flex; align-items: center; gap: 7px; font-size: 10px; font-weight: 750; color: #6d927c; }
-.panel-heading h1 { font-size: 23px; line-height: 1.35; font-weight: 750; color: #263a2e; margin: 14px 0 8px; }
-.panel-heading p { margin: 0; color: #94a098; font-size: 12px; line-height: 1.7; }
-.template-section { padding: 0 27px 25px; }
+.template-section { padding: 35px 27px 25px; }
 .section-label { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 700; color: #53645a; }
 .section-label span:last-child { color: #b5bfb7; font-size: 9px; font-weight: 700; }
 .template-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 14px; }
@@ -154,7 +150,6 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #6c9d83; outli
 @media (max-width: 900px) {
   .workspace { grid-template-columns: 320px minmax(0, 1fr); }
   .viewport { padding: 26px 22px 22px; }
-  .panel-heading { padding-left: 22px; padding-right: 22px; }
   .template-section, .conversation { padding-left: 22px; padding-right: 22px; }
   .composer-area { padding-left: 22px; padding-right: 22px; }
 }
@@ -164,9 +159,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #6c9d83; outli
   .brand-caption, .brand-divider, .header-separator, .header-version { display: none; }
   .workspace { display: flex; flex-direction: column; }
   .prompt-column { border-right: 0; border-bottom: 1px solid #e6eae5; }
-  .panel-heading { padding: 27px 20px 20px; }
-  .panel-heading h1 { margin-top: 10px; }
-  .template-section { padding: 0 20px 20px; }
+  .template-section { padding: 27px 20px 20px; }
   .conversation { padding: 17px 20px 0; min-height: 82px; }
   .message-list { max-height: 150px; }
   .composer-area { padding: 15px 20px 20px; }
