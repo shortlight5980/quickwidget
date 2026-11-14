@@ -5,7 +5,16 @@ import PromptPanel from './components/PromptPanel';
 import Viewport from './components/Viewport';
 
 function AppContent() {
-  const { generatedCode, rawOutput, isLoading, error, status, generate, cancel } = useCodeGen();
+  const {
+    generatedCode,
+    rawOutput,
+    isLoading,
+    error,
+    status,
+    generate,
+    retry,
+    cancel,
+  } = useCodeGen();
 
   return (
     <div className="app-shell">
@@ -25,7 +34,12 @@ function AppContent() {
 
       <main className="workspace">
         <aside className="prompt-column">
-          <PromptPanel onGenerate={generate} isLoading={isLoading} onCancel={cancel} />
+          <PromptPanel
+            onGenerate={generate}
+            onRetry={retry}
+            isLoading={isLoading}
+            onCancel={cancel}
+          />
         </aside>
         <section className="preview-column" aria-label="组件工作区">
           <Viewport code={generatedCode} isLoading={isLoading} status={status} rawOutput={rawOutput} error={error} />

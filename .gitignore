@@ -9,12 +9,17 @@ lerna-debug.log*
 
 node_modules
 dist
+.venv
+server/data/*.sqlite3
+server/data/*.sqlite3-wal
+server/data/*.sqlite3-shm
 dist-ssr
 *.local
 __pycache__/
 *.py[cod]
 
 # Environment files (contain secrets)
+.venv/
 .env
 server/.env
 
