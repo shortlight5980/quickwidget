@@ -13,6 +13,7 @@ export default function SettingsDialog({ onClose }) {
   const [settings, setSettings] = useState(null);
   const [baseUrl, setBaseUrl] = useState('');
   const [model, setModel] = useState('');
+  const [titleModel, setTitleModel] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [clearKey, setClearKey] = useState(false);
   const [showKey, setShowKey] = useState(false);
@@ -28,6 +29,7 @@ export default function SettingsDialog({ onClose }) {
       setSettings(data);
       setBaseUrl(data.base_url);
       setModel(data.model);
+      setTitleModel(data.title_model);
     }).catch((caught) => {
       if (active) setError(caught.message);
     });
@@ -45,6 +47,7 @@ export default function SettingsDialog({ onClose }) {
       const changes = {
         base_url: baseUrl.trim() || null,
         model: model.trim() || null,
+        title_model: titleModel.trim() || null,
       };
       if (clearKey) changes.api_key = null;
       else if (apiKey.trim()) changes.api_key = apiKey.trim();
@@ -62,8 +65,7 @@ export default function SettingsDialog({ onClose }) {
   };
 
   const keyStatus = {
-    settings: '已保存自定义密钥',
-    environment: '使用环境变量中的密钥',
+    settings: '已保存密钥',
     none: '尚未配置密钥',
   };
 
@@ -86,34 +88,44 @@ export default function SettingsDialog({ onClose }) {
         <div className="settings-body">
           {settings ? (
             <>
+              {!settings.configured && <div className="settings-error" role="status">请填写 Base URL、生成模型和 API Key 后开始生成。</div>}
               <div className="settings-field">
                 <label htmlFor="settings-base-url">Base URL</label>
                 <input
                   id="settings-base-url"
                   type="url"
                   value={baseUrl}
-                  placeholder={settings.default_base_url}
+                  placeholder="https://api.example.com/v1"
                   onChange={(event) => setBaseUrl(event.target.value)}
                   autoComplete="off"
                 />
-                <span className="settings-hint">留空使用环境配置：{settings.default_base_url}</span>
               </div>
               <div className="settings-field">
-                <label htmlFor="settings-model">模型名称</label>
+                <label htmlFor="settings-model">生成模型</label>
                 <input
                   id="settings-model"
                   value={model}
-                  placeholder={settings.default_model}
+                  placeholder="输入生成模型名称"
                   onChange={(event) => setModel(event.target.value)}
                   autoComplete="off"
                 />
-                <span className="settings-hint">留空使用环境配置：{settings.default_model}</span>
+              </div>
+              <div className="settings-field">
+                <label htmlFor="settings-title-model">取名模型（可选）</label>
+                <input
+                  id="settings-title-model"
+                  value={titleModel}
+                  placeholder="留空则不自动取名"
+                  onChange={(event) => setTitleModel(event.target.value)}
+                  autoComplete="off"
+                />
+                <span className="settings-hint">使用相同的 Base URL 和 API Key。</span>
               </div>
               <div className="settings-field">
                 <div className="settings-label-row">
                   <label htmlFor="settings-api-key">API Key</label>
                   <span className={`settings-key-status ${settings.api_key_source === 'none' ? 'unconfigured' : ''}`}>
-                    <KeyRound size={12} /> {clearKey ? '保存后使用环境配置' : keyStatus[settings.api_key_source]}
+                    <KeyRound size={12} /> {clearKey ? '保存后清除密钥' : keyStatus[settings.api_key_source]}
                   </span>
                 </div>
                 <div className="settings-secret-input">
@@ -141,7 +153,7 @@ export default function SettingsDialog({ onClose }) {
                     className="settings-reset-key"
                     onClick={() => { setClearKey((value) => !value); setApiKey(''); }}
                   >
-                    <RotateCcw size={12} /> {clearKey ? '撤销清除' : '清除自定义密钥，使用环境配置'}
+                    <RotateCcw size={12} /> {clearKey ? '撤销清除' : '清除已保存密钥'}
                   </button>
                 )}
                 <span className="settings-hint">密钥保存在本机数据库中，不会再次显示。</span>

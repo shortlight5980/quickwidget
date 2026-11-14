@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 import uuid
+from contextlib import closing
 from typing import Any
 
 from database import Database, utc_now
@@ -97,7 +98,7 @@ class Repository:
 
     def list_sessions(self, limit: int = 30, cursor: str | None = None) -> dict[str, Any]:
         limit = max(1, min(limit, 100))
-        with self.database.connect() as connection:
+        with closing(self.database.connect()) as connection:
             query = """
                 SELECT s.*,
                        (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count,
@@ -131,7 +132,7 @@ class Repository:
             return {"items": items, "next_cursor": next_cursor}
 
     def get_session(self, session_id: str) -> dict[str, Any]:
-        with self.database.connect() as connection:
+        with closing(self.database.connect()) as connection:
             session = connection.execute(
                 "SELECT * FROM sessions WHERE id = ?", (session_id,)
             ).fetchone()
@@ -174,6 +175,17 @@ class Repository:
                 (clean_title, now, session_id),
             )
             return self.get_session_summary(session_id, connection)
+
+    def set_generated_title(self, session_id: str, title: str) -> dict[str, Any] | None:
+        with self.database.transaction() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE sessions SET title = ?, updated_at = ?
+                WHERE id = ? AND title_edited = 0 AND title = '新会话'
+                """,
+                (title, utc_now(), session_id),
+            )
+            return self.get_session_summary(session_id, connection) if cursor.rowcount else None
 
     def delete_session(self, session_id: str) -> None:
         with self.database.transaction() as connection:
@@ -254,6 +266,10 @@ class Repository:
                 "SELECT COALESCE(MAX(sequence), 0) FROM messages WHERE session_id = ?",
                 (session_id,),
             ).fetchone()[0]
+            first_user_message = not connection.execute(
+                "SELECT 1 FROM messages WHERE session_id = ? AND role = 'user' LIMIT 1",
+                (session_id,),
+            ).fetchone()
             connection.execute(
                 """
                 INSERT INTO messages
@@ -281,16 +297,10 @@ class Repository:
                     now,
                 ),
             )
-            if not session["title_edited"] and session["title"] == "新会话":
-                connection.execute(
-                    "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ?",
-                    (_title(prompt), now, session_id),
-                )
-            else:
-                connection.execute(
-                    "UPDATE sessions SET updated_at = ? WHERE id = ?",
-                    (now, session_id),
-                )
+            connection.execute(
+                "UPDATE sessions SET updated_at = ? WHERE id = ?",
+                (now, session_id),
+            )
         return {
             "session_id": session_id,
             "assistant_id": assistant_id,
@@ -299,6 +309,7 @@ class Repository:
             "base_version": base_version,
             "status": "running",
             "idempotent": False,
+            "should_name": first_user_message and not session["title_edited"] and session["title"] == "新会话",
         }
 
     def create_retry(
@@ -546,7 +557,7 @@ class Repository:
             }
 
     def model_context(self, session_id: str, current_prompt: str) -> list[dict[str, str]]:
-        with self.database.connect() as connection:
+        with closing(self.database.connect()) as connection:
             session = self._require_session(connection, session_id)
             messages = connection.execute(
                 """

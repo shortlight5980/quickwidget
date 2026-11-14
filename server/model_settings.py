@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 from database import Database, utc_now
 
 
-SETTING_KEYS = frozenset({"base_url", "api_key", "model"})
+SETTING_KEYS = frozenset({"base_url", "api_key", "model", "title_model"})
 
 
 def validate_base_url(value: str) -> str:
@@ -32,12 +32,16 @@ class ModelConfig:
     base_url: str
     api_key: str
     model: str
+    title_model: str
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.base_url and self.api_key and self.model)
 
 
 class ModelSettings:
-    def __init__(self, database: Database, defaults):
+    def __init__(self, database: Database):
         self.database = database
-        self.defaults = defaults
 
     def overrides(self) -> dict[str, str]:
         with self.database.transaction() as connection:
@@ -47,9 +51,10 @@ class ModelSettings:
     def effective(self) -> ModelConfig:
         overrides = self.overrides()
         return ModelConfig(
-            base_url=overrides.get("base_url", self.defaults.LLM_BASE_URL),
-            api_key=overrides.get("api_key", self.defaults.LLM_API_KEY),
-            model=overrides.get("model", self.defaults.LLM_MODEL),
+            base_url=overrides.get("base_url", ""),
+            api_key=overrides.get("api_key", ""),
+            model=overrides.get("model", ""),
+            title_model=overrides.get("title_model", ""),
         )
 
     def public(self) -> dict:
@@ -57,11 +62,9 @@ class ModelSettings:
         return {
             "base_url": overrides.get("base_url", ""),
             "model": overrides.get("model", ""),
-            "default_base_url": self.defaults.LLM_BASE_URL,
-            "default_model": self.defaults.LLM_MODEL,
-            "api_key_source": "settings" if overrides.get("api_key") else (
-                "environment" if self.defaults.LLM_API_KEY else "none"
-            ),
+            "title_model": overrides.get("title_model", ""),
+            "api_key_source": "settings" if overrides.get("api_key") else "none",
+            "configured": bool(overrides.get("base_url") and overrides.get("api_key") and overrides.get("model")),
         }
 
     def update(self, changes: dict[str, str | None]) -> None:

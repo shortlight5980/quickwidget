@@ -32,7 +32,8 @@
 QuickWidget/
 ├── server/
 │   ├── main.py              # FastAPI 入口、会话 API 和 SSE 生成接口
-│   ├── config.py            # Base URL、API Key、模型配置
+│   ├── config.py            # 服务和存储配置
+│   ├── model_settings.py    # 数据库中的模型配置
 │   ├── database.py          # SQLite 初始化、迁移和连接配置
 │   ├── repository.py        # 会话、消息、版本和生成状态仓储
 │   ├── data/                # 运行时 SQLite 文件（已加入 gitignore）
@@ -56,27 +57,26 @@ QuickWidget/
 
 ## 配置
 
-复制 `server/.env.example` 为 `server/.env`，填写任意 OpenAI 兼容服务：
+在工作台右上角的“模型设置”中配置 OpenAI 兼容服务的 Base URL、API Key 和生成模型。
+首次打开时如果缺少必需配置，设置界面会自动出现。可选的取名模型使用相同的 Base URL 和 API Key，
+仅在新会话发送第一条消息时尝试取名；未配置或取名失败时保持原会话名。
+
+模型配置只保存在本机 SQLite 数据库中，已保存的密钥不会回显，但以明文存储，
+备份数据库时请注意保护该文件。新设置对之后发起的生成生效。
+
+可按需复制 `server/.env.example` 为 `server/.env`，配置服务和存储参数：
 
 ```env
-LLM_BASE_URL=https://api.openai.com/v1
-LLM_API_KEY=your-api-key-here
-LLM_MODEL=gpt-4o-mini
 HOST=127.0.0.1
 PORT=8000
 DATABASE_PATH=data/quickwidget.sqlite3
 ```
 
-`LLM_BASE_URL` 可以是 OpenAI、兼容网关或自建服务的根地址。程序会请求：
+Base URL 可以是 OpenAI 兼容网关或自建服务的根地址。程序会请求：
 
 ```text
-{LLM_BASE_URL}/chat/completions
+{Base URL}/chat/completions
 ```
-
-也可以在工作台右上角的“模型设置”中配置 Base URL、模型名称和 API Key。
-设置中的值按字段优先于环境配置；清空 Base URL 或模型名称、或清除自定义密钥后，
-对应字段回退到环境配置。已保存的密钥不会回显，会以明文保存在本机 SQLite 数据库中，
-备份数据库时请注意保护该文件。新设置对之后发起的生成生效。
 
 ## 启动
 
@@ -123,4 +123,4 @@ npm run dev
 - 生成结果注入 iframe 前会经过 DOMPurify。
 - 预览 iframe 使用 `sandbox="allow-scripts allow-modals"`，不授予 `allow-same-origin`。
 - 模型生成的脚本只在沙盒文档中运行，不能访问主窗口 DOM。
-- API Key 只放在后端环境变量中。
+- API Key 保存在后端本机数据库中，不会返回给前端。

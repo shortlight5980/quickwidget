@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Blocks, CircleHelp, Settings, ShieldCheck } from 'lucide-react';
 import { AppProvider } from './context/AppContext';
 import { useCodeGen } from './hooks/useCodeGen';
@@ -8,6 +8,20 @@ import SettingsDialog from './components/SettingsDialog';
 
 function AppContent() {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
+  useEffect(() => {
+    let active = true;
+    fetch('/api/settings')
+      .then((response) => {
+        if (!response.ok) throw new Error('无法读取设置');
+        return response.json();
+      })
+      .then((settings) => {
+        if (active && !settings.configured) setSettingsOpen(true);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
   const {
     generatedCode,
     rawOutput,
@@ -17,7 +31,7 @@ function AppContent() {
     generate,
     retry,
     cancel,
-  } = useCodeGen();
+  } = useCodeGen(openSettings);
 
   return (
     <div className="app-shell">

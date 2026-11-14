@@ -137,6 +137,14 @@ export function AppProvider({ children }) {
     } : current));
   }, []);
 
+  const updateGeneratedTitle = useCallback((session) => {
+    const applyTitle = (current) => current?.id === session.id && !current.title_edited
+      ? { ...current, title: session.title }
+      : current;
+    setSessions((current) => current.map(applyTitle));
+    setActiveSession(applyTitle);
+  }, []);
+
   const restoreVersion = useCallback(async (messageId) => {
     if (!activeSession) throw new Error('尚未选择会话');
     const result = await requestJson(
@@ -169,6 +177,7 @@ export function AppProvider({ children }) {
       renameSession,
       deleteSession,
       updateFromResult,
+      updateGeneratedTitle,
       restoreVersion,
     }}
     >

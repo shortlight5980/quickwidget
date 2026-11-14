@@ -68,7 +68,8 @@ function PromptPanel({ onGenerate, isLoading, onCancel, onRetry }) {
     const userMessage = input.trim();
     setInput('');
     setSelectedTemplate(null);
-    await onGenerate(userMessage);
+    const result = await onGenerate(userMessage);
+    if (result?.needsSettings) setInput((current) => current || userMessage);
   };
 
   const handleKeyDown = (event) => {

@@ -4,15 +4,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """MVP 所需的运行配置。
-
-    LLM_BASE_URL 采用 OpenAI 兼容 API 的根地址，例如：
-    https://api.openai.com/v1 或自建网关的 /v1 地址。
-    """
-
-    LLM_BASE_URL: str = "https://api.openai.com/v1"
-    LLM_API_KEY: str = ""
-    LLM_MODEL: str = "gpt-4o-mini"
+    """服务和存储运行配置。模型配置保存在数据库中。"""
     HOST: str = "127.0.0.1"
     PORT: int = 8000
     DATABASE_PATH: str = "data/quickwidget.sqlite3"

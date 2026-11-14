@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from contextlib import suppress
 from typing import Any, AsyncIterator, Optional
 
@@ -15,7 +16,7 @@ from pydantic import field_validator
 
 from config import settings
 from database import Database
-from model_settings import ModelSettings, validate_base_url
+from model_settings import ModelConfig, ModelSettings, validate_base_url
 from repository import ConflictError, NotFoundError, Repository, ValidationError
 
 
@@ -58,13 +59,14 @@ class ModelSettingsUpdate(BaseModel):
     base_url: Optional[str] = Field(default=None, max_length=2048)
     api_key: Optional[str] = Field(default=None, max_length=4096)
     model: Optional[str] = Field(default=None, max_length=256)
+    title_model: Optional[str] = Field(default=None, max_length=256)
 
     @field_validator("base_url")
     @classmethod
     def check_base_url(cls, value: Optional[str]) -> Optional[str]:
         return validate_base_url(value) if value and value.strip() else None
 
-    @field_validator("api_key", "model")
+    @field_validator("api_key", "model", "title_model")
     @classmethod
     def check_text(cls, value: Optional[str]) -> Optional[str]:
         if value is None:
@@ -78,8 +80,9 @@ class ModelSettingsUpdate(BaseModel):
 database = Database(settings.database_path)
 database.initialize()
 repository = Repository(database)
-model_settings = ModelSettings(database, settings)
+model_settings = ModelSettings(database)
 cancel_events: dict[str, asyncio.Event] = {}
+title_tasks: set[asyncio.Task] = set()
 
 app = FastAPI(
     title="QuickWidget API",
@@ -231,6 +234,40 @@ replace 是该片段修改后的完整内容；插入时保留上下文并加入
 JSON 字符串必须正确转义引号、换行和反斜杠，edits 至少包含一项。
 保持文档完整，可交互，适配移动端。禁止添加 SVG 或嵌套 iframe。"""
 
+TITLE_SYSTEM_PROMPT = """根据用户的第一条需求，为组件取一个简短中文名称。
+只允许输出一个以“组件”结尾的名称，格式必须是“……组件”，例如“倒计时组件”。
+除名称外不准输出任何内容，不要解释、标点、引号、换行或其他结果。"""
+
+
+def chat_endpoint(base_url: str) -> str:
+    base_url = base_url.rstrip("/")
+    return base_url if base_url.endswith("/chat/completions") else f"{base_url}/chat/completions"
+
+
+async def generate_title(session_id: str, prompt: str, config: ModelConfig) -> dict | None:
+    try:
+        async with asyncio.timeout(12), httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0)) as client:
+            response = await client.post(
+                chat_endpoint(config.base_url),
+                json={
+                    "model": config.title_model,
+                    "messages": [
+                        {"role": "system", "content": TITLE_SYSTEM_PROMPT},
+                        {"role": "user", "content": prompt},
+                    ],
+                    "stream": False,
+                    "max_tokens": 64,
+                },
+                headers={"Authorization": f"Bearer {config.api_key}"},
+            )
+            response.raise_for_status()
+            title = response.json()["choices"][0]["message"]["content"]
+            if not isinstance(title, str) or not re.fullmatch(r"[\u4e00-\u9fffA-Za-z0-9]{1,20}组件", title):
+                return None
+            return repository.set_generated_title(session_id, title)
+    except Exception:
+        return None
+
 
 def safe_upstream_error(error: Exception) -> str:
     if isinstance(error, httpx.HTTPStatusError):
@@ -244,6 +281,7 @@ async def stream_generation(
     session_id: str,
     assistant_id: str,
     prompt: str,
+    model_config: ModelConfig,
 ) -> AsyncIterator[str]:
     cancel_event = cancel_events.setdefault(assistant_id, asyncio.Event())
     full_text = ""
@@ -258,19 +296,18 @@ async def stream_generation(
                 "base_version": repository.get_session(session_id)["version"],
             }
         )
-        model_config = model_settings.effective()
-        if not model_config.api_key:
+        if not model_config.configured:
             repository.mark_failed(
                 assistant_id,
                 "llm_not_configured",
-                "LLM_API_KEY 未配置",
+                "请先在模型设置中完成配置",
             )
             yield sse_event(
                 {
                     "type": "error",
                     "assistant_id": assistant_id,
                     "code": "llm_not_configured",
-                    "content": "LLM_API_KEY 未配置",
+                    "content": "请先在模型设置中完成配置",
                 }
             )
             return
@@ -279,8 +316,7 @@ async def stream_generation(
         is_patch = bool(session["current_code"])
         messages = [{"role": "system", "content": PATCH_SYSTEM_PROMPT if is_patch else SYSTEM_PROMPT}]
         messages.extend(repository.model_context(session_id, prompt))
-        base_url = model_config.base_url.rstrip("/")
-        endpoint = base_url if base_url.endswith("/chat/completions") else f"{base_url}/chat/completions"
+        endpoint = chat_endpoint(model_config.base_url)
         timeout = httpx.Timeout(120.0, connect=15.0)
         async with httpx.AsyncClient(timeout=timeout) as client:
             async with client.stream(
@@ -442,11 +478,36 @@ async def stream_generation(
         cancel_events.pop(assistant_id, None)
 
 
-def generation_response(info: dict[str, Any]):
+async def generation_with_title(info: dict[str, Any], config: ModelConfig) -> AsyncIterator[str]:
+    title_task = None
+    if info.get("should_name") and config.title_model:
+        title_task = asyncio.create_task(generate_title(info["session_id"], info["prompt"], config))
+        title_tasks.add(title_task)
+        title_task.add_done_callback(title_tasks.discard)
+    async for event in stream_generation(info["session_id"], info["assistant_id"], info["prompt"], config):
+        yield event
+        if title_task and title_task.done():
+            try:
+                result = title_task.result()
+            except (asyncio.TimeoutError, asyncio.CancelledError):
+                result = None
+            title_task = None
+            if result:
+                yield sse_event({"type": "title", "session": result})
+    if title_task:
+        try:
+            result = await asyncio.shield(title_task)
+        except asyncio.TimeoutError:
+            result = None
+        if result:
+            yield sse_event({"type": "title", "session": result})
+
+
+def generation_response(info: dict[str, Any], config: ModelConfig):
     if info["idempotent"]:
         return JSONResponse(info, media_type="application/json; charset=utf-8")
     return StreamingResponse(
-        stream_generation(info["session_id"], info["assistant_id"], info["prompt"]),
+        generation_with_title(info, config),
         media_type="text/event-stream; charset=utf-8",
         headers={
             "Cache-Control": "no-cache",
@@ -459,13 +520,16 @@ def generation_response(info: dict[str, Any]):
 @app.post("/api/sessions/{session_id}/generations")
 def create_generation(session_id: str, request: GenerateRequest):
     try:
+        config = model_settings.effective()
+        if not config.configured:
+            return error_response(422, "llm_not_configured", "请先在模型设置中完成配置")
         info = repository.create_generation(
             session_id,
             request.prompt,
             request.request_id,
             request.base_version,
         )
-        return generation_response(info)
+        return generation_response(info, config)
     except Exception as error:
         return translate_error(error)
 
@@ -523,13 +587,16 @@ def fail_generation(session_id: str, assistant_id: str, request: FailRequest):
 @app.post("/api/sessions/{session_id}/generations/{assistant_id}/retry")
 def retry_generation(session_id: str, assistant_id: str, request: RetryRequest):
     try:
+        config = model_settings.effective()
+        if not config.configured:
+            return error_response(422, "llm_not_configured", "请先在模型设置中完成配置")
         info = repository.create_retry(
             session_id,
             assistant_id,
             request.request_id,
             request.base_version,
         )
-        return generation_response(info)
+        return generation_response(info, config)
     except Exception as error:
         return translate_error(error)
 

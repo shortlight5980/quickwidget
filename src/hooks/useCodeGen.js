@@ -12,7 +12,9 @@ function requestId() {
 async function readJsonResponse(response) {
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(payload?.error?.message || `API 请求失败：${response.status}`);
+    const error = new Error(payload?.error?.message || `API 请求失败：${response.status}`);
+    error.code = payload?.error?.code;
+    throw error;
   }
   return payload;
 }
@@ -21,12 +23,13 @@ async function readJsonResponse(response) {
  * 管理单轮生成的 SSE、浏览器处理和最终 commit。
  * 数据库提交成功前，generatedCode 只代表临时预览，不会覆盖当前已提交版本。
  */
-export function useCodeGen() {
+export function useCodeGen(onSettingsRequired) {
   const {
     activeSession,
     activeSessionId,
     refreshSession,
     updateFromResult,
+    updateGeneratedTitle,
   } = useAppContext();
   const [generatedCode, setGeneratedCode] = useState('');
   const [rawOutput, setRawOutput] = useState('');
@@ -161,6 +164,10 @@ export function useCodeGen() {
           applyStreamingPreview();
           return;
         }
+        if (data.type === 'title') {
+          updateGeneratedTitle(data.session);
+          return;
+        }
         if (data.type === 'ready') {
           ready = true;
           const processed = processFinalCode();
@@ -208,6 +215,11 @@ export function useCodeGen() {
       if (!ready) throw new Error('生成没有正常完成，请重试');
       return { ok: true, code: finalCode };
     } catch (caughtError) {
+      if (caughtError.code === 'llm_not_configured') {
+        onSettingsRequired();
+        if (isCurrentSession(session.id)) setStatus('idle');
+        return { ok: false, needsSettings: true };
+      }
       if (caughtError.name === 'AbortError') {
         if (assistantIdRef.current) {
           await fetch(
@@ -236,7 +248,7 @@ export function useCodeGen() {
         sessionIdRef.current = null;
       }
     }
-  }, [activeSession, failAwaitingCommit, refreshSession, updateFromResult]);
+  }, [activeSession, failAwaitingCommit, onSettingsRequired, refreshSession, updateFromResult, updateGeneratedTitle]);
 
   const generate = useCallback(
     (prompt) => startGeneration({ prompt }),
