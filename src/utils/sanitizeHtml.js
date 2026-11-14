@@ -15,7 +15,10 @@ export function sanitizeHtml(dirty) {
   }
 
   return DOMPurify.sanitize(dirty, {
-    ADD_TAGS: ['script'],
+    // 组件样式和交互脚本都需要在沙盒 iframe 内正常工作。
+    ADD_TAGS: ['script', 'style'],
+    // 模型输出的是完整 HTML 文档；按文档模式解析才能保留 head 内的 style。
+    WHOLE_DOCUMENT: true,
     FORBID_TAGS: ['iframe', 'object', 'embed', 'base'],
     FORBID_ATTR: [
       'srcdoc',

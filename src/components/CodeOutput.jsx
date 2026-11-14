@@ -1,54 +1,34 @@
 import { useState } from 'react';
+import { Check, Copy, FileCode2 } from 'lucide-react';
 
-/**
- * CodeOutput - 代码展示与一键复制
- * 显示清洗后的完整代码，支持复制到剪贴板
- */
 function CodeOutput({ code }) {
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
 
   const handleCopy = async () => {
     if (!code) return;
-
     try {
       await navigator.clipboard.writeText(code);
       setCopied(true);
+      setCopyError(false);
       setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error('复制失败:', err);
+    } catch {
+      setCopyError(true);
     }
   };
 
-  if (!code) return null;
-
   return (
-    <div className="h-full flex flex-col bg-white border-t border-gray-200">
-      {/* 工具栏 */}
-      <div className="px-4 py-2 border-b border-gray-100 flex items-center justify-between">
-        <h3 className="text-sm font-medium text-gray-700">生成的代码</h3>
-        <button
-          onClick={handleCopy}
-          className="px-3 py-1 text-xs bg-gray-100 hover:bg-gray-200
-                     text-gray-700 rounded-md transition-colors flex items-center gap-1"
-        >
-          {copied ? (
-            <>
-              <span>✓</span> 已复制
-            </>
-          ) : (
-            <>
-              <span>📋</span> 复制代码
-            </>
-          )}
+    <div className="code-panel">
+      <div className="code-toolbar">
+        <span><FileCode2 size={15} /> index.html</span>
+        <button className="secondary-button" onClick={handleCopy} disabled={!code}>
+          {copied ? <Check size={14} /> : <Copy size={14} />}
+          {copied ? '已复制' : copyError ? '复制失败' : '复制代码'}
         </button>
       </div>
-
-      {/* 代码展示 */}
-      <pre className="flex-1 overflow-auto p-4 text-xs bg-gray-50">
-        <code className="text-gray-700 whitespace-pre-wrap break-all">
-          {code}
-        </code>
-      </pre>
+      {code ? <pre><code>{code}</code></pre> : (
+        <div className="code-empty"><FileCode2 size={24} /><span>生成后可在这里查看代码</span></div>
+      )}
     </div>
   );
 }
