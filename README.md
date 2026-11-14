@@ -73,7 +73,10 @@ DATABASE_PATH=data/quickwidget.sqlite3
 {LLM_BASE_URL}/chat/completions
 ```
 
-后端只读取 `LLM_API_KEY`，API Key 不会进入前端代码。
+也可以在工作台右上角的“模型设置”中配置 Base URL、模型名称和 API Key。
+设置中的值按字段优先于环境配置；清空 Base URL 或模型名称、或清除自定义密钥后，
+对应字段回退到环境配置。已保存的密钥不会回显，会以明文保存在本机 SQLite 数据库中，
+备份数据库时请注意保护该文件。新设置对之后发起的生成生效。
 
 ## 启动
 

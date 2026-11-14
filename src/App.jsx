@@ -1,10 +1,13 @@
-import { Blocks, CircleHelp, ShieldCheck } from 'lucide-react';
+import { useState } from 'react';
+import { Blocks, CircleHelp, Settings, ShieldCheck } from 'lucide-react';
 import { AppProvider } from './context/AppContext';
 import { useCodeGen } from './hooks/useCodeGen';
 import PromptPanel from './components/PromptPanel';
 import Viewport from './components/Viewport';
+import SettingsDialog from './components/SettingsDialog';
 
 function AppContent() {
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const {
     generatedCode,
     rawOutput,
@@ -29,8 +32,12 @@ function AppContent() {
           <span className="header-status"><span className="status-dot" />工作台</span>
           <span className="header-separator" />
           <span className="header-version">BETA 0.1</span>
+          <button type="button" className="header-settings" aria-label="模型设置" title="模型设置" onClick={() => setSettingsOpen(true)}>
+            <Settings size={18} />
+          </button>
         </div>
       </header>
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
 
       <main className="workspace">
         <aside className="prompt-column">

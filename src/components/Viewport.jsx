@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowDownRight, Braces, Check, Code2, Eye, LayoutTemplate, Maximize2, Minimize2, Monitor, Smartphone, Sparkles } from 'lucide-react';
+import { AlertCircle, ArrowDownRight, Braces, Check, Code2, Copy, Eye, Maximize2, Minimize2, Monitor, Smartphone, Sparkles } from 'lucide-react';
 import CodeOutput from './CodeOutput';
 
 const MOBILE_WIDTH = 390;
@@ -10,7 +10,21 @@ function Viewport({ code, isLoading, status, rawOutput, error }) {
   const [activeTab, setActiveTab] = useState('preview');
   const [isExpanded, setIsExpanded] = useState(false);
   const [mobileScale, setMobileScale] = useState(1);
+  const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
   const canvasContentRef = useRef(null);
+
+  const handleCopy = async () => {
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setCopyError(false);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopyError(true);
+    }
+  };
 
   useEffect(() => {
     const container = canvasContentRef.current;
@@ -44,13 +58,6 @@ function Viewport({ code, isLoading, status, rawOutput, error }) {
 
   return (
     <div className={`viewport ${isExpanded ? 'viewport-expanded' : ''}`}>
-      <div className="workspace-heading">
-        <div>
-          <div className="workspace-breadcrumb">WORKSPACE <span>/</span> 组件工作区</div>
-          <h2>创作画布 <span className="heading-sparkle"><Sparkles size={15} /></span></h2>
-        </div>
-        <div className="workspace-state"><span className={isLoading ? 'status-dot pulsing' : 'status-dot'} />{isLoading ? '正在生成' : code ? '已生成' : '准备就绪'}</div>
-      </div>
       <div className="preview-toolbar">
         <div className="view-tabs" role="tablist" aria-label="工作区视图">
           <button role="tab" aria-selected={activeTab === 'preview'} className={activeTab === 'preview' ? 'active' : ''} onClick={() => setActiveTab('preview')}><Eye size={16} /> 预览</button>
@@ -63,6 +70,12 @@ function Viewport({ code, isLoading, status, rawOutput, error }) {
               <button type="button" className={deviceMode === 'mobile' ? 'active' : ''} aria-label="手机预览" title="手机预览（390 × 844）" aria-pressed={deviceMode === 'mobile'} onClick={() => setDeviceMode('mobile')}><Smartphone size={16} /></button>
             </div>
           )}
+          {activeTab === 'code' && (
+            <button type="button" className="secondary-button" onClick={handleCopy} disabled={!code}>
+              {copied ? <Check size={14} /> : <Copy size={14} />}
+              {copied ? '已复制' : copyError ? '复制失败' : '复制代码'}
+            </button>
+          )}
           <button type="button" className="expand-button" aria-label={isExpanded ? '退出全屏预览' : '全屏预览'} title={isExpanded ? '退出全屏预览' : '全屏预览'} onClick={() => setIsExpanded((value) => !value)}>
             {isExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </button>
@@ -70,8 +83,7 @@ function Viewport({ code, isLoading, status, rawOutput, error }) {
       </div>
       {activeTab === 'code' && <CodeOutput code={code} />}
         <div className="canvas" hidden={activeTab !== 'preview'}>
-          <div className="canvas-topline"><span><span className="canvas-dot" /> LIVE PREVIEW</span><span>{deviceMode === 'desktop' ? 'DESKTOP' : '390 × 844'}</span></div>
-          <div className="canvas-content" ref={canvasContentRef}>
+          <div className={`canvas-content ${deviceMode === 'mobile' ? 'mobile-content' : ''}`} ref={canvasContentRef}>
             {code ? (
               <div
                 className={`preview-frame ${deviceMode === 'mobile' ? 'mobile-frame' : ''}`}
@@ -109,7 +121,6 @@ function Viewport({ code, isLoading, status, rawOutput, error }) {
               {status === 'error' ? error || '生成失败，请检查 API 配置或重试' : '代码已被截断，已自动补全闭合标签'}
             </div>
           )}
-          <div className="canvas-bottomline"><span><LayoutTemplate size={14} /> {code ? '组件预览' : '等待创建'}</span><span>QUICKWIDGET STUDIO</span></div>
         </div>
     </div>
   );

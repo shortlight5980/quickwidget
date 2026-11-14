@@ -11,9 +11,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, Field
+from pydantic import field_validator
 
 from config import settings
 from database import Database
+from model_settings import ModelSettings, validate_base_url
 from repository import ConflictError, NotFoundError, Repository, ValidationError
 
 
@@ -52,9 +54,31 @@ class RestoreRequest(BaseModel):
     base_version: int = Field(ge=0)
 
 
+class ModelSettingsUpdate(BaseModel):
+    base_url: Optional[str] = Field(default=None, max_length=2048)
+    api_key: Optional[str] = Field(default=None, max_length=4096)
+    model: Optional[str] = Field(default=None, max_length=256)
+
+    @field_validator("base_url")
+    @classmethod
+    def check_base_url(cls, value: Optional[str]) -> Optional[str]:
+        return validate_base_url(value) if value and value.strip() else None
+
+    @field_validator("api_key", "model")
+    @classmethod
+    def check_text(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        value = value.strip()
+        if any(ord(character) < 32 or ord(character) == 127 for character in value):
+            raise ValueError("设置值不能包含控制字符")
+        return value or None
+
+
 database = Database(settings.database_path)
 database.initialize()
 repository = Repository(database)
+model_settings = ModelSettings(database, settings)
 cancel_events: dict[str, asyncio.Event] = {}
 
 app = FastAPI(
@@ -123,6 +147,23 @@ def root():
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/api/settings")
+def get_model_settings():
+    try:
+        return model_settings.public()
+    except Exception as error:
+        return translate_error(error)
+
+
+@app.patch("/api/settings")
+def update_model_settings(request: ModelSettingsUpdate):
+    try:
+        model_settings.update(request.model_dump(exclude_unset=True))
+        return model_settings.public()
+    except Exception as error:
+        return translate_error(error)
 
 
 @app.get("/api/sessions")
@@ -217,7 +258,8 @@ async def stream_generation(
                 "base_version": repository.get_session(session_id)["version"],
             }
         )
-        if not settings.LLM_API_KEY:
+        model_config = model_settings.effective()
+        if not model_config.api_key:
             repository.mark_failed(
                 assistant_id,
                 "llm_not_configured",
@@ -237,7 +279,7 @@ async def stream_generation(
         is_patch = bool(session["current_code"])
         messages = [{"role": "system", "content": PATCH_SYSTEM_PROMPT if is_patch else SYSTEM_PROMPT}]
         messages.extend(repository.model_context(session_id, prompt))
-        base_url = settings.LLM_BASE_URL.rstrip("/")
+        base_url = model_config.base_url.rstrip("/")
         endpoint = base_url if base_url.endswith("/chat/completions") else f"{base_url}/chat/completions"
         timeout = httpx.Timeout(120.0, connect=15.0)
         async with httpx.AsyncClient(timeout=timeout) as client:
@@ -245,13 +287,13 @@ async def stream_generation(
                 "POST",
                 endpoint,
                 json={
-                    "model": settings.LLM_MODEL,
+                    "model": model_config.model,
                     "messages": messages,
                     "stream": True,
                     "max_tokens": 8192,
                 },
                 headers={
-                    "Authorization": f"Bearer {settings.LLM_API_KEY}",
+                    "Authorization": f"Bearer {model_config.api_key}",
                     "Accept": "text/event-stream",
                 },
             ) as response:
